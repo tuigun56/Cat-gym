@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Кото-Качалка — Интерактивный виджет</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, #090d16 100%);
+      color: #f8fafc;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+    h1, h2, .font-display {
+      font-family: 'Rubik', sans-serif;
+    }
+    
+    /* Анимация всплывающего текста при жиме */
+    @keyframes floatUp {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.85);
+      }
+      50% {
+        opacity: 1;
+        transform: translate(-50%, -36px) scale(1.1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -68px) scale(0.95);
+      }
+    }
+    .floating-particle {
+      position: absolute;
+      pointer-events: none;
+      animation: floatUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      z-index: 30;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Пульсация ауры при пампинге x2 */
+    @keyframes pumpGlow {
+      0%, 100% { box-shadow: 0 0 22px rgba(244, 63, 94, 0.35), inset 0 0 16px rgba(244, 63, 94, 0.2); }
+      50% { box-shadow: 0 0 38px rgba(251, 191, 36, 0.6), inset 0 0 24px rgba(251, 191, 36, 0.3); }
+    }
+    .pump-active {
+      animation: pumpGlow 1.1s infinite ease-in-out;
+      border-color: #fbbf24 !important;
+    }
+
+    /* Кастомный скроллбар для магазина на узких экранах */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.5);
+      border-radius: 999px;
+    }
+
+    /* Тряска при напряжённом баттле с боссом */
+    @keyframes battleShake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      25% { transform: translate(-2px, 1px) rotate(-0.5deg); }
+      75% { transform: translate(2px, -1px) rotate(0.5deg); }
+    }
+    .battle-shake {
+      animation: battleShake 0.14s infinite;
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-4">
+
+  <!-- Главный контейнер виджета -->
+  <div id="widgetContainer" class="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-indigo-500/30 rounded-3xl shadow-2xl overflow-hidden flex flex-col transition-all duration-300">
+    
+    <!-- Верхняя панель: Заголовок, Ранг и Звук -->
+    <div class="px-4 pt-3.5 pb-2.5 bg-gradient-to-r from-indigo-950/90 via-slate-900 to-purple-950/80 border-b border-indigo-500/20 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-xl shadow-lg shadow-orange-500/25 shrink-0">
+          🐾
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h1 class="text-base sm:text-lg font-black tracking-tight text-white uppercase">Кото-Качалка</h1>
+            <span id="pumpBadge" class="hidden px-2 py-0.5 text-[10px] font-black uppercase rounded-full bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 animate-pulse">
+              ПАМПИНГ x2
+            </span>
+          </div>
+          <p id="rankTitle" class="text-xs font-semibold text-indigo-300">Ранг: Дрищ-котёнок</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <!-- Счётчик бицепса -->
+        <div class="px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700/80 text-right">
+          <div class="text-[10px] text-slate-400 leading-none">Бицепс</div>
+          <div id="bicepsSize" class="text-xs font-bold text-amber-400 mt-0.5">12.0 см</div>
+        </div>
+        <!-- Кнопка звука -->
+        <button id="soundToggle" title="Вкл/Выкл звук" class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 flex items-center justify-center text-slate-200 transition active:scale-95">
+          <span id="soundIcon">🔊</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Переключатель вкладок: Качалка / Арена Боссов -->
+    <div class="px-4 pt-2.5 pb-1 bg-slate-900/80 flex gap-2">
+      <button id="tabGymBtn" class="flex-1 py-2 rounded-xl font-display font-bold text-xs uppercase tracking-wider bg-indigo-600 text-white shadow-md shadow-indigo-600/25 border border-indigo-400/30 transition active:scale-95">
+        🏋️‍♂️ Зал и Кач
+      </button>
+      <button id="tabArenaBtn" class="flex-1 py-2 rounded-xl font-display font-bold text-xs uppercase tracking-wider bg-slate-800/90 text-slate-300 hover:bg-slate-800 border border-slate-700/70 transition active:scale-95 flex items-center justify-center gap-1.5">
+        <span>🏆 Арена Боссов</span>
+        <span id="bossProgressPill" class="px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-300 text-[10px] font-extrabold">0/5</span>
+      </button>
+    </div>
+
+    <!-- ==================== ВКЛАДКА 1: КАЧАЛКА ==================== -->
+    <div id="gymView" class="flex flex-col">
+      <!-- Прогресс до следующей эволюции кота -->
+      <div class="px-4 pt-2 pb-1 bg-slate-900/60">
+        <div class="flex justify-between items-center text-[11px] font-medium mb-1">
+          <span class="text-slate-400">До след. формы: <strong id="nextRankName" class="text-indigo-300">Кот-физкультурник</strong></span>
+          <span id="rankProgressText" class="text-slate-300 font-semibold">0 / 150</span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-700/60">
+          <div id="rankProgressBar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Интерактивная арена с Котом (Canvas) -->
+      <div id="arenaWrapper" class="relative mx-4 my-2 rounded-2xl bg-gradient-to-b from-slate-800/70 to-slate-950/90 border border-indigo-500/25 overflow-hidden cursor-pointer group" style="height: 215px;">
+        <!-- Декоративные неоновые огни зала -->
+        <div class="absolute inset-0 pointer-events-none opacity-30 bg-[radial-gradient(circle_at_50%_30%,#6366f1_0%,transparent_65%)]"></div>
+        
+        <!-- Плашки статистики поверх арены -->
+        <div class="absolute top-2.5 left-3 right-3 flex justify-between items-start pointer-events-none z-10">
+          <div class="bg-slate-950/75 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-indigo-500/30">
+            <div class="text-[10px] uppercase tracking-wider text-indigo-300 font-bold">Мышцы (Сила)</div>
+            <div id="musclePoints" class="font-display text-xl sm:text-2xl font-black text-white leading-tight">0</div>
+          </div>
+
+          <div class="bg-slate-950/75 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-emerald-500/30 text-right">
+            <div class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Прирост</div>
+            <div class="text-xs font-bold text-white mt-0.5">
+              +<span id="perClickStat">1</span> / жим &bull; +<span id="perSecStat">0</span>/сек
+            </div>
+          </div>
+        </div>
+
+        <!-- Canvas с анимацией качающегося кота -->
+        <canvas id="gymCanvas" class="w-full h-full block"></canvas>
+
+        <!-- Подсказка внизу арены -->
+        <div class="absolute bottom-2 left-1/2 -translate-x-1/2 pointer-events-none text-[11px] font-medium text-slate-400/90 bg-slate-950/60 px-2.5 py-0.5 rounded-full border border-white/5 whitespace-nowrap">
+          Тапай по коту или жми кнопку снизу!
+        </div>
+      </div>
+
+      <!-- Шкала энергии и кнопка питания -->
+      <div class="px-4 py-1.5 flex items-center gap-2.5">
+        <div class="flex-1 bg-slate-800/80 p-2.5 rounded-2xl border border-slate-700/70">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <span class="font-bold text-amber-300 flex items-center gap-1">⚡ Энергия</span>
+            <span id="energyText" class="font-bold text-slate-200">100 / 100</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden p-0.5">
+            <div id="energyBar" class="h-full bg-gradient-to-r from-amber-500 to-lime-400 rounded-full transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Кнопка Тунец / Протеин -->
+        <button id="feedBtn" class="px-3 py-2.5 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-500 hover:from-rose-400 hover:to-orange-400 text-white font-bold text-xs shadow-lg shadow-rose-500/25 flex flex-col items-center justify-center transition active:scale-95 shrink-0 min-w-[96px]">
+          <span class="text-base leading-none mb-0.5">🐟</span>
+          <span>Тунец x2</span>
+          <span id="feedCostText" class="text-[10px] opacity-90 font-normal">Бесплатно!</span>
+        </button>
+      </div>
+
+      <!-- Главная кнопка действия -->
+      <div class="px-4 pb-2.5">
+        <button id="liftBtn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 hover:from-indigo-500 hover:to-fuchsia-500 text-white font-display font-black text-base sm:text-lg tracking-wide uppercase shadow-xl shadow-indigo-600/30 border border-white/15 transition transform active:scale-[0.97] flex items-center justify-center gap-2">
+          <span>🏋️‍♂️</span>
+          <span>ЖАТЬ ШТАНГУ!</span>
+        </button>
+      </div>
+
+      <!-- Магазин спортзала (компактные карточки) -->
+      <div class="px-4 pb-3.5 pt-1.5 bg-slate-950/60 border-t border-slate-800/90">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Инвентарь и спортпит</span>
+          <span class="text-[11px] text-slate-500">Подходов: <strong id="totalRepsText" class="text-slate-300">0</strong></span>
+        </div>
+
+        <div id="shopGrid" class="grid grid-cols-2 gap-2 max-h-[156px] overflow-y-auto custom-scroll pr-0.5">
+          <!-- Карточки генерируются через JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== ВКЛАДКА 2: АРЕНА БОССОВ ==================== -->
+    <div id="arenaView" class="hidden flex-col px-4 py-3 space-y-3">
+      <!-- Карточка текущего или выбранного босса -->
+      <div id="bossCard" class="rounded-2xl bg-gradient-to-br from-slate-800/90 via-slate-900 to-indigo-950/90 border border-amber-500/30 p-3.5 relative overflow-hidden">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span id="bossStageBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-400/30">
+            Босс 1 из 5
+          </span>
+          <span id="bossTrophyBadge" class="text-xs font-bold text-emerald-400 hidden">
+            ✅ Пояс завоёван!
+          </span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <!-- Уникальный Canvas-аватар босса -->
+          <div class="w-20 h-20 rounded-2xl bg-slate-950/90 border border-indigo-500/30 shrink-0 overflow-hidden flex items-center justify-center shadow-inner">
+            <canvas id="bossAvatarCanvas" width="80" height="80" class="w-full h-full block"></canvas>
+          </div>
+
+          <div class="flex-1 min-w-0">
+            <h2 id="bossName" class="font-display text-base sm:text-lg font-black text-white leading-tight truncate">Смаев-Кот</h2>
+            <p id="bossSubtitle" class="text-[11px] font-semibold text-indigo-300 truncate">Титан турников и гигантских рук</p>
+            <p id="bossQuote" class="text-[11px] italic text-slate-300 mt-1 line-clamp-2">«Главное — не читинговать на подтягиваниях, мяу!»</p>
+          </div>
+        </div>
+
+        <!-- Характеристики и награда -->
+        <div class="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-slate-700/60 text-xs">
+          <div class="bg-slate-950/60 px-2.5 py-1.5 rounded-xl border border-slate-800">
+            <div class="text-[10px] text-slate-400">Мощь босса</div>
+            <div id="bossReqPower" class="font-display font-bold text-rose-400">💪 250</div>
+          </div>
+          <div class="bg-slate-950/60 px-2.5 py-1.5 rounded-xl border border-slate-800">
+            <div class="text-[10px] text-slate-400">Награда за победу</div>
+            <div id="bossRewardText" class="font-display font-bold text-amber-400">+500 💪 & Пояс</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Зона динамичного баттла (Армрестлинг / Перетягивание) -->
+      <div id="battleZone" class="rounded-2xl bg-slate-950/80 border border-slate-800 p-3 flex flex-col gap-2.5">
+        <div class="flex justify-between items-center text-xs">
+          <span class="font-bold text-indigo-300">Твоя сила: <strong id="playerBattlePower" class="text-white">0</strong></span>
+          <span id="battleTimerText" class="font-display font-black text-sm text-amber-400">12.0 сек</span>
+        </div>
+
+        <!-- Шкала перетягивания (0% = победа босса, 100% = победа игрока) -->
+        <div class="relative w-full h-6 bg-slate-900 rounded-full overflow-hidden border border-slate-700 p-0.5">
+          <div id="tugBar" class="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 rounded-full transition-all duration-75" style="width: 50%"></div>
+          <!-- Центральный маркер -->
+          <div class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-white/70 -translate-x-1/2"></div>
+          <div class="absolute inset-0 flex items-center justify-between px-2.5 text-[10px] font-black uppercase pointer-events-none">
+            <span class="text-white drop-shadow">🐾 ТЫ</span>
+            <span class="text-rose-200 drop-shadow">БОСС 👹</span>
+          </div>
+        </div>
+
+        <!-- Кнопка старта боя или яростного тапа -->
+        <button id="battleActionBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-slate-950 font-display font-black text-base uppercase tracking-wider shadow-lg shadow-orange-500/25 transition transform active:scale-95">
+          ⚔️ ВЫЗВАТЬ НА БАТТЛ!
+        </button>
+      </div>
+
+      <!-- Список всех 5 легендарных боссов (выбор) -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Зал славы легенд</span>
+          <span id="trophyBonusText" class="text-[11px] font-bold text-amber-400">Бонус поясов: +0% к силе</span>
+        </div>
+        <div id="bossListGrid" class="grid grid-cols-5 gap-1.5">
+          <!-- Кнопки выбора 5 боссов генерируются в JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Всплывающее уведомление (вместо alert) -->
+  <div id="toastMsg" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl bg-slate-900/95 border border-amber-400/50 text-amber-200 text-xs font-bold shadow-2xl opacity-0 pointer-events-none transition-all duration-300 z-50 text-center max-w-[90vw]">
+    Новый ранг достигнут!
+  </div>
+
+  <script>
+    /**
+     * КОТО-КАЧАЛКА + АРЕНА ЛЕГЕНДАРНЫХ БОССОВ
+     * Включает эволюцию кота, магазин, сохранение в localStorage, Web Audio синтезатор и 5 боссов.
+     */
+
+    const STORAGE_KEY = "cat_gym_legends_save_v1";
+
+    // --- 5 ЛЕГЕНДАРНЫХ БОССОВ ---
+    const BOSSES = [
+      {
+        id: "smaev",
+        name: "Смаев-Кот",
+        subtitle: "Титан турников и гигантских рук",
+        quote: "«Главное — не читинговать на подтягиваниях, мяу!»",
+        power: 220,
+        rewardMuscles: 450,
+        trophyName: "Пояс Турникмена",
+        bonusMult: 0.15,
+        themeColor: "#38bdf8",
+        style: "smaev"
+      },
+      {
+        id: "argenby",
+        name: "Аргенбай-Кот",
+        subtitle: "Мастер суровой уличной закалки",
+        quote: "«Никаких отговорок! Железо, характер и рыбка!»",
+        power: 950,
+        rewardMuscles: 1800,
+        trophyName: "Пояс Стального Характера",
+        bonusMult: 0.25,
+        themeColor: "#f97316",
+        style: "argenby"
+      },
+      {
+        id: "mrbeast",
+        name: "Мистер Бист-Кот",
+        subtitle: "Король челленджей на $1,000,000",
+        quote: "«Кто пережмёт меня за 12 секунд — забирает гору тунца!»",
+        power: 2800,
+        rewardMuscles: 5500,
+        trophyName: "Бриллиантовый Кейс",
+        bonusMult: 0.35,
+        themeColor: "#22d3ee",
+        style: "mrbeast"
+      },
+      {
+        id: "arnold",
+        name: "Арнольд Шварцкот",
+        subtitle: "7-кратный Мистер Кото-Олимпия",
+        quote: "«I'll be meow! Качай бицепс до отказа!»",
+        power: 7500,
+        rewardMuscles: 14000,
+        trophyName: "Статуэтка Олимпии",
+        bonusMult: 0.50,
+        themeColor: "#fbbf24",
+        style: "arnold"
+      },
+      {
+        id: "sarychev",
+        name: "Сарычев-Гигакот",
+        subtitle: "Абсолютный рекордсмен жима лёжа",
+        quote: "«335 кг на разминку? Подержи мою миску сметаны!»",
+        power: 18000,
+        rewardMuscles: 35000,
+        trophyName: "Корона Абсолюта",
+        bonusMult: 0.75,
+        themeColor: "#f43f5e",
+        style: "sarychev"
+      }
+    ];
+
+    // --- ИГРОВОЕ СОСТОЯНИЕ ---
+    const state = {
+      muscles: 0,
+      totalMusclesEarned: 0,
+      totalReps: 0,
+      energy: 100,
+      maxEnergy: 100,
+      energyRegen: 6,
+      baseClickPower: 1,
+      autoRepsPerSec: 0,
+      multiplier: 1,
+      pumpTimer: 0,
+      freeTunaAvailable: true,
+      soundEnabled: true,
+      rankIndex: 0,
+      // Прогресс по боссам
+      defeatedBosses: [], // массив id побеждённых боссов
+      selectedBossIndex: 0,
+      activeTab: "gym", // "gym" или "arena"
+      // Состояние активного баттла
+      battle: {
+        active: false,
+        progress: 50, // 0..100
+        timeLeft: 12.0,
+        maxTime: 12.0
+      },
+      // Параметры анимации кота
+      liftPhase: 0,
+      targetLift: 0,
+      sweatDrops: [],
+      lastFrameTime: performance.now()
+    };
+
+    // Ранги трансформации кота
+    const RANKS = [
+      { name: "Дрищ-котёнок", minMuscles: 0, armWidth: 8, bodyScale: 0.85, color: "#94a3b8", gear: "none" },
+      { name: "Кот-физкультурник", minMuscles: 150, armWidth: 13, bodyScale: 1.0, color: "#38bdf8", gear: "headband" },
+      { name: "Кот-качок", minMuscles: 850, armWidth: 19, bodyScale: 1.18, color: "#a855f7", gear: "tanktop" },
+      { name: "Мега-Котище", minMuscles: 3500, armWidth: 26, bodyScale: 1.35, color: "#fbbf24", gear: "gigachad" }
+    ];
+
+    // Улучшения магазина
+    const UPGRADES = [
+      {
+        id: "dumbbells",
+        name: "Гантельки-рыбки",
+        icon: "🐟",
+        desc: "+1 к силе жима",
+        baseCost: 15,
+        costScale: 1.45,
+        level: 0,
+        apply: () => { state.baseClickPower += 1; }
+      },
+      {
+        id: "protein",
+        name: "Миска протеина",
+        icon: "🥣",
+        desc: "+25 макс. энергии",
+        baseCost: 30,
+        costScale: 1.5,
+        level: 0,
+        apply: () => {
+          state.maxEnergy += 25;
+          state.energyRegen += 2.5;
+          state.energy = Math.min(state.maxEnergy, state.energy + 25);
+        }
+      },
+      {
+        id: "coach",
+        name: "Кот-тренер",
+        icon: "📋",
+        desc: "+2 мышц / сек",
+        baseCost: 65,
+        costScale: 1.55,
+        level: 0,
+        apply: () => { state.autoRepsPerSec += 2; }
+      },
+      {
+        id: "goldbarbell",
+        name: "Золотая штанга",
+        icon: "🏆",
+        desc: "Множитель x1.5",
+        baseCost: 250,
+        costScale: 2.1,
+        level: 0,
+        apply: () => { state.multiplier = +(state.multiplier * 1.5).toFixed(2); }
+      }
+    ];
+
+    // --- DOM ЭЛЕМЕНТЫ ---
+    const canvas = document.getElementById("gymCanvas");
+    const ctx = canvas.getContext("2d");
+    const bossAvatarCanvas = document.getElementById("bossAvatarCanvas");
+    const bossCtx = bossAvatarCanvas.getContext("2d");
+    const arenaWrapper = document.getElementById("arenaWrapper");
+    const widgetContainer = document.getElementById("widgetContainer");
+
+    const elMuscles = document.getElementById("musclePoints");
+    const elPerClick = document.getElementById("perClickStat");
+    const elPerSec = document.getElementById("perSecStat");
+    const elEnergyText = document.getElementById("energyText");
+    const elEnergyBar = document.getElementById("energyBar");
+    const elRankTitle = document.getElementById("rankTitle");
+    const elNextRankName = document.getElementById("nextRankName");
+    const elRankProgressText = document.getElementById("rankProgressText");
+    const elRankProgressBar = document.getElementById("rankProgressBar");
+    const elBicepsSize = document.getElementById("bicepsSize");
+    const elTotalReps = document.getElementById("totalRepsText");
+    const elPumpBadge = document.getElementById("pumpBadge");
+    const elFeedCost = document.getElementById("feedCostText");
+    const elShopGrid = document.getElementById("shopGrid");
+    const elToast = document.getElementById("toastMsg");
+
+    // Элементы вкладок и арены боссов
+    const tabGymBtn = document.getElementById("tabGymBtn");
+    const tabArenaBtn = document.getElementById("tabArenaBtn");
+    const gymView = document.getElementById("gymView");
+    const arenaView = document.getElementById("arenaView");
+    const bossProgressPill = document.getElementById("bossProgressPill");
+    const bossStageBadge = document.getElementById("bossStageBadge");
+    const bossTrophyBadge = document.getElementById("bossTrophyBadge");
+    const bossName = document.getElementById("bossName");
+    const bossSubtitle = document.getElementById("bossSubtitle");
+    const bossQuote = document.getElementById("bossQuote");
+    const bossReqPower = document.getElementById("bossReqPower");
+    const bossRewardText = document.getElementById("bossRewardText");
+    const playerBattlePower = document.getElementById("playerBattlePower");
+    const battleTimerText = document.getElementById("battleTimerText");
+    const tugBar = document.getElementById("tugBar");
+    const battleActionBtn = document.getElementById("battleActionBtn");
+    const bossListGrid = document.getElementById("bossListGrid");
+    const trophyBonusText = document.getElementById("trophyBonusText");
+    const battleZone = document.getElementById("battleZone");
+
+    // --- СОХРАНЕНИЕ И ЗАГРУЗКА (localStorage) ---
+    function saveGame() {
+      try {
+        const data = {
+          muscles: state.muscles,
+          totalMusclesEarned: state.totalMusclesEarned,
+          totalReps: state.totalReps,
+          energy: state.energy,
+          maxEnergy: state.maxEnergy,
+          energyRegen: state.energyRegen,
+          baseClickPower: state.baseClickPower,
+          autoRepsPerSec: state.autoRepsPerSec,
+          multiplier: state.multiplier,
+          freeTunaAvailable: state.freeTunaAvailable,
+          soundEnabled: state.soundEnabled,
+          rankIndex: state.rankIndex,
+          defeatedBosses: state.defeatedBosses,
+          selectedBossIndex: state.selectedBossIndex,
+          upgradeLevels: UPGRADES.map(u => u.level)
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {
+        // Игнорируем ошибки приватного режима
+      }
+    }
+
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (typeof data.muscles === "number") state.muscles = data.muscles;
+        if (typeof data.totalMusclesEarned === "number") state.totalMusclesEarned = data.totalMusclesEarned;
+        if (typeof data.totalReps === "number") state.totalReps = data.totalReps;
+        if (typeof data.energy === "number") state.energy = data.energy;
+        if (typeof data.maxEnergy === "number") state.maxEnergy = data.maxEnergy;
+        if (typeof data.energyRegen === "number") state.energyRegen = data.energyRegen;
+        if (typeof data.baseClickPower === "number") state.baseClickPower = data.baseClickPower;
+        if (typeof data.autoRepsPerSec === "number") state.autoRepsPerSec = data.autoRepsPerSec;
+        if (typeof data.multiplier === "number") state.multiplier = data.multiplier;
+        if (typeof data.freeTunaAvailable === "boolean") state.freeTunaAvailable = data.freeTunaAvailable;
+        if (typeof data.soundEnabled === "boolean") state.soundEnabled = data.soundEnabled;
+        if (typeof data.rankIndex === "number") state.rankIndex = data.rankIndex;
+        if (Array.isArray(data.defeatedBosses)) state.defeatedBosses = data.defeatedBosses;
+        if (typeof data.selectedBossIndex === "number") state.selectedBossIndex = Math.min(BOSSES.length - 1, data.selectedBossIndex);
+        if (Array.isArray(data.upgradeLevels)) {
+          data.upgradeLevels.forEach((lvl, idx) => {
+            if (UPGRADES[idx]) UPGRADES[idx].level = lvl;
+          });
+        }
+        document.getElementById("soundIcon").textContent = state.soundEnabled ? "🔊" : "🔇";
+      } catch (e) {
+        // Если сохранение повреждено, стартуем заново
+      }
+    }
+
+    // --- АУДИО СИНТЕЗАТОР (Web Audio API) ---
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function playSound(type) {
+      if (!state.soundEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === "lift") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(190 + Math.random() * 40, now);
+          osc.frequency.exponentialRampToValueAtTime(340, now + 0.11);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        } else if (type === "crit") {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(640, now + 0.12);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        } else if (type === "upgrade") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } else if (type === "tuna") {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(300, now);
+          osc.frequency.exponentialRampToValueAtTime(720, now + 0.22);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        } else if (type === "rankup" || type === "victory") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.1);
+          osc.frequency.setValueAtTime(783.99, now + 0.2);
+          osc.frequency.setValueAtTime(1046.5, now + 0.3);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+          osc.start(now);
+          osc.stop(now + 0.56);
+        } else if (type === "tired" || type === "defeat") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.linearRampToValueAtTime(85, now + 0.24);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        }
+      } catch (e) {
+        // Игнорируем ограничения автовоспроизведения браузера
+      }
+    }
+
+    // --- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ---
+    function formatNum(num) {
+      if (num >= 1e6) return (num / 1e6).toFixed(2) + "M";
+      if (num >= 1e4) return (num / 1e3).toFixed(1) + "K";
+      return Math.floor(num).toLocaleString("ru-RU");
+    }
+
+    function getUpgradeCost(upg) {
+      return Math.floor(upg.baseCost * Math.pow(upg.costScale, upg.level));
+    }
+
+    // Суммарный бонус от побеждённых боссов
+    function getTrophyMultiplier() {
+      let bonus = 0;
+      BOSSES.forEach(b => {
+        if (state.defeatedBosses.includes(b.id)) {
+          bonus += b.bonusMult;
+        }
+      });
+      return +(1 + bonus).toFixed(2);
+    }
+
+    function getEffectiveClickGain() {
+      const pumpMult = state.pumpTimer > 0 ? 2 : 1;
+      return Math.max(1, Math.round(state.baseClickPower * state.multiplier * getTrophyMultiplier() * pumpMult));
+    }
+
+    function getEffectiveAutoGain() {
+      const pumpMult = state.pumpTimer > 0 ? 2 : 1;
+      return +(state.autoRepsPerSec * state.multiplier * getTrophyMultiplier() * pumpMult).toFixed(1);
+    }
+
+    // Общая боевая мощь кота для Арены Боссов
+    function getPlayerCombatPower() {
+      const pumpMult = state.pumpTimer > 0 ? 1.5 : 1;
+      const rawPower = state.muscles * 0.65 + getEffectiveClickGain() * 14 + getEffectiveAutoGain() * 8;
+      return Math.max(10, Math.round(rawPower * pumpMult));
+    }
+
+    let toastTimeout = null;
+    function showToast(text) {
+      elToast.textContent = text;
+      elToast.classList.remove("opacity-0", "translate-y-2");
+      elToast.classList.add("opacity-100", "translate-y-0");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        elToast.classList.remove("opacity-100", "translate-y-0");
+        elToast.classList.add("opacity-0", "translate-y-2");
+      }, 2500);
+    }
+
+    // Создание всплывающей частицы "+Сила"
+    function spawnFloatingText(text, x, y, colorClass = "text-amber-300") {
+      const el = document.createElement("div");
+      el.className = `floating-particle font-display font-black text-sm sm:text-base ${colorClass}`;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.textContent = text;
+      arenaWrapper.appendChild(el);
+      setTimeout(() => el.remove(), 860);
+    }
+
+    // Добавление капель пота на Canvas
+    function spawnSweat() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      for (let i = 0; i < 3; i++) {
+        state.sweatDrops.push({
+          x: w / 2 + (Math.random() - 0.5) * 90,
+          y: h * 0.42 + (Math.random() - 0.5) * 20,
+          vx: (Math.random() - 0.5) * 90,
+          vy: -40 - Math.random() * 50,
+          life: 1.0
+        });
+      }
+    }
+
+    // --- ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК ---
+    function switchTab(tab) {
+      state.activeTab = tab;
+      if (tab === "gym") {
+        gymView.classList.remove("hidden");
+        gymView.classList.add("flex");
+        arenaView.classList.add("hidden");
+        arenaView.classList.remove("flex");
+
+        tabGymBtn.className = "flex-1 py-2 rounded-xl font-display font-bold text-xs uppercase tracking-wider bg-indigo-600 text-white shadow-md shadow-indigo-600/25 border border-indigo-400/30 transition active:scale-95";
+        tabArenaBtn.className = "flex-1 py-2 rounded-xl font-display font-bold text-xs uppercase tracking-wider bg-slate-800/90 text-slate-300 hover:bg-slate-800 border border-slate-700/70 transition active:scale-95 flex items-center justify-center gap-1.5";
+        resizeCanvas();
+      } else {
+        arenaView.classList.remove("hidden");
+        arenaView.classList.add("flex");
+        gymView.classList.add("hidden");
+        gymView.classList.remove("flex");
+
+        tabArenaBtn.className = "flex-1 py-2 rounded-xl font-display font-bold text-xs uppercase tracking-wider bg-gradient-to-r from-amber-500 to-rose-600 text-slate-950 shadow-md shadow-rose-500/25 border border-amber-300/40 transition active:scale-95 flex items-center justify-center gap-1.5";
+        tabGymBtn.className = "flex-1 py-2 rounded-xl font-display font-bold text-xs uppercase tracking-wider bg-slate-800/90 text-slate-300 hover:bg-slate-800 border border-slate-700/70 transition active:scale-95";
+        renderBossArena();
+      }
+    }
+
+    // --- ОСНОВНЫЕ ДЕЙСТВИЯ ИГРОКА В ЗАЛЕ ---
+    function performLift(clientX = null, clientY = null) {
+      const energyCost = 4;
+      const rect = arenaWrapper.getBoundingClientRect();
+      const posX = clientX ? clientX - rect.left : rect.width / 2 + (Math.random() - 0.5) * 50;
+      const posY = clientY ? clientY - rect.top : rect.height * 0.45;
+
+      if (state.energy < energyCost) {
+        playSound("tired");
+        spawnFloatingText("Нет энергии! Дай тунца 🐟", posX, posY, "text-rose-400");
+        return;
+      }
+
+      state.energy -= energyCost;
+      const isCrit = Math.random() < 0.14;
+      const gain = getEffectiveClickGain() * (isCrit ? 2 : 1);
+      state.muscles += gain;
+      state.totalMusclesEarned += gain;
+      state.totalReps += 1;
+
+      state.targetLift = 1;
+      setTimeout(() => { state.targetLift = 0; }, 140);
+
+      spawnSweat();
+      playSound(isCrit ? "crit" : "lift");
+
+      const color = isCrit ? "text-rose-400" : (state.pumpTimer > 0 ? "text-amber-300" : "text-indigo-200");
+      spawnFloatingText(`${isCrit ? "КРИТ! " : ""}+${formatNum(gain)} 💪`, posX, posY, color);
+
+      checkRankProgression();
+      updateUI();
+    }
+
+    function feedTuna() {
+      const tunaCost = state.freeTunaAvailable ? 0 : Math.max(25, Math.floor(state.totalMusclesEarned * 0.08));
+      if (!state.freeTunaAvailable && state.muscles < tunaCost) {
+        playSound("tired");
+        showToast(`Нужно ${formatNum(tunaCost)} мышц для тунца!`);
+        return;
+      }
+
+      if (!state.freeTunaAvailable) {
+        state.muscles -= tunaCost;
+      } else {
+        state.freeTunaAvailable = false;
+      }
+
+      state.energy = state.maxEnergy;
+      state.pumpTimer = 12;
+      playSound("tuna");
+      showToast("🐟 Протеиновый тунец! Энергия 100% + Пампинг x2!");
+      if (state.activeTab === "gym") {
+        spawnFloatingText("ПАМПИНГ x2! 🔥", arenaWrapper.clientWidth / 2, arenaWrapper.clientHeight * 0.4, "text-amber-400");
+      }
+      saveGame();
+      updateUI();
+    }
+
+    function buyUpgrade(index) {
+      const upg = UPGRADES[index];
+      const cost = getUpgradeCost(upg);
+      if (state.muscles < cost) {
+        playSound("tired");
+        return;
+      }
+      state.muscles -= cost;
+      upg.level += 1;
+      upg.apply();
+      playSound("upgrade");
+      saveGame();
+      renderShop();
+      updateUI();
+    }
+
+    function checkRankProgression() {
+      let newRank = 0;
+      for (let i = RANKS.length - 1; i >= 0; i--) {
+        if (state.totalMusclesEarned >= RANKS[i].minMuscles) {
+          newRank = i;
+          break;
+        }
+      }
+      if (newRank > state.rankIndex) {
+        state.rankIndex = newRank;
+        playSound("rankup");
+        showToast(`🎉 Эволюция! Теперь ты: ${RANKS[newRank].name}!`);
+        saveGame();
+      }
+    }
+
+    // --- ЛОГИКА АРЕНЫ БОССОВ И МИНИ-БАТТЛА ---
+    function drawBossAvatar(boss) {
+      const w = 80, h = 80;
+      bossCtx.clearRect(0, 0, w, h);
+
+      // Неоновый фон карточки
+      const grad = bossCtx.createRadialGradient(40, 40, 8, 40, 40, 42);
+      grad.addColorStop(0, boss.themeColor + "55");
+      grad.addColorStop(1, "#090d16");
+      bossCtx.fillStyle = grad;
+      bossCtx.fillRect(0, 0, w, h);
+
+      // Массивные плечи босса
+      bossCtx.fillStyle = boss.style === "arnold" ? "#d97706" : (boss.style === "sarychev" ? "#991b1b" : "#334155");
+      bossCtx.beginPath();
+      bossCtx.roundRect(12, 54, 56, 26, 12);
+      bossCtx.fill();
+
+      // Уши кота-босса
+      const furColor = boss.style === "mrbeast" ? "#60a5fa" : (boss.style === "arnold" ? "#f59e0b" : "#fb923c");
+      bossCtx.fillStyle = furColor;
+      bossCtx.beginPath();
+      bossCtx.moveTo(22, 32); bossCtx.lineTo(25, 12); bossCtx.lineTo(36, 24);
+      bossCtx.moveTo(58, 32); bossCtx.lineTo(55, 12); bossCtx.lineTo(44, 24);
+      bossCtx.fill();
+
+      // Голова
+      bossCtx.beginPath();
+      bossCtx.arc(40, 38, 20, 0, Math.PI * 2);
+      bossCtx.fill();
+
+      // Уникальные атрибуты каждого босса
+      if (boss.style === "smaev") {
+        // Шапка-бини Смаева и суровые брови
+        bossCtx.fillStyle = "#0f172a";
+        bossCtx.beginPath();
+        bossCtx.arc(40, 29, 19, Math.PI, 0);
+        bossCtx.fill();
+        bossCtx.strokeStyle = "#0f172a";
+        bossCtx.lineWidth = 3;
+        bossCtx.beginPath();
+        bossCtx.moveTo(27, 33); bossCtx.lineTo(37, 36);
+        bossCtx.moveTo(53, 33); bossCtx.lineTo(43, 36);
+        bossCtx.stroke();
+      } else if (boss.style === "argenby") {
+        // Повязка уличного бойца
+        bossCtx.fillStyle = "#ef4444";
+        bossCtx.fillRect(21, 26, 38, 6);
+      } else if (boss.style === "mrbeast") {
+        // Летающие доллары и фирменная улыбка
+        bossCtx.fillStyle = "#4ade80";
+        bossCtx.font = "bold 11px sans-serif";
+        bossCtx.fillText("$", 10, 22);
+        bossCtx.fillText("$", 63, 25);
+      } else if (boss.style === "arnold") {
+        // Тёмные очки Терминатора
+        bossCtx.fillStyle = "#090d16";
+        bossCtx.fillRect(24, 32, 14, 8);
+        bossCtx.fillRect(42, 32, 14, 8);
+        bossCtx.strokeStyle = "#fbbf24";
+        bossCtx.lineWidth = 1.5;
+        bossCtx.strokeRect(24, 32, 14, 8);
+        bossCtx.strokeRect(42, 32, 14, 8);
+      } else if (boss.style === "sarychev") {
+        // Мощная борода и золотая корона рекордсмена
+        bossCtx.fillStyle = "#451a03";
+        bossCtx.beginPath();
+        bossCtx.arc(40, 44, 15, 0, Math.PI);
+        bossCtx.fill();
+        bossCtx.fillStyle = "#fbbf24";
+        bossCtx.beginPath();
+        bossCtx.moveTo(28, 18); bossCtx.lineTo(33, 8); bossCtx.lineTo(40, 15); bossCtx.lineTo(47, 8); bossCtx.lineTo(52, 18);
+        bossCtx.fill();
+      }
+
+      // Глаза (если не Арнольд в очках)
+      if (boss.style !== "arnold") {
+        bossCtx.fillStyle = "#0f172a";
+        bossCtx.beginPath();
+        bossCtx.arc(33, 37, 2.5, 0, Math.PI * 2);
+        bossCtx.arc(47, 37, 2.5, 0, Math.PI * 2);
+        bossCtx.fill();
+      }
+
+      // Носик
+      bossCtx.fillStyle = "#f43f5e";
+      bossCtx.beginPath();
+      bossCtx.arc(40, 42, 2.5, 0, Math.PI * 2);
+      bossCtx.fill();
+    }
+
+    function renderBossArena() {
+      const boss = BOSSES[state.selectedBossIndex];
+      const isDefeated = state.defeatedBosses.includes(boss.id);
+
+      bossStageBadge.textContent = `Босс ${state.selectedBossIndex + 1} из ${BOSSES.length}`;
+      bossName.textContent = boss.name;
+      bossSubtitle.textContent = boss.subtitle;
+      bossQuote.textContent = boss.quote;
+      bossReqPower.textContent = `💪 ${formatNum(boss.power)}`;
+      bossRewardText.textContent = `+${formatNum(boss.rewardMuscles)} 💪 & +${Math.round(boss.bonusMult * 100)}%`;
+
+      if (isDefeated) {
+        bossTrophyBadge.classList.remove("hidden");
+        bossTrophyBadge.textContent = `🏆 ${boss.trophyName}`;
+      } else {
+        bossTrophyBadge.classList.add("hidden");
+      }
+
+      drawBossAvatar(boss);
+
+      // Обновляем список 5 боссов снизу
+      bossListGrid.innerHTML = "";
+      BOSSES.forEach((b, idx) => {
+        const defeated = state.defeatedBosses.includes(b.id);
+        const unlocked = idx === 0 || state.defeatedBosses.includes(BOSSES[idx - 1].id);
+        const selected = idx === state.selectedBossIndex;
+
+        const btn = document.createElement("button");
+        btn.className = `p-1.5 rounded-xl border text-center transition flex flex-col items-center justify-center ${
+          selected
+            ? "bg-indigo-600/40 border-amber-400 text-white"
+            : unlocked
+              ? "bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800"
+              : "bg-slate-950/70 border-slate-800/80 text-slate-600 opacity-60"
+        }`;
+        btn.onclick = () => {
+          if (state.battle.active) return;
+          if (!unlocked) {
+            showToast(`Сначала победи ${BOSSES[idx - 1].name}!`);
+            playSound("tired");
+            return;
+          }
+          state.selectedBossIndex = idx;
+          renderBossArena();
+        };
+
+        btn.innerHTML = `
+          <span class="text-sm leading-none mb-0.5">${defeated ? "🏆" : (unlocked ? "👹" : "🔒")}</span>
+          <span class="text-[9px] font-bold truncate w-full">${b.name.split("-")[0]}</span>
+        `;
+        bossListGrid.appendChild(btn);
+      });
+
+      const totalBonusPct = Math.round((getTrophyMultiplier() - 1) * 100);
+      trophyBonusText.textContent = `Бонус поясов: +${totalBonusPct}% к силе`;
+      updateBattleUI();
+    }
+
+    function updateBattleUI() {
+      playerBattlePower.textContent = `💪 ${formatNum(getPlayerCombatPower())}`;
+      tugBar.style.width = `${Math.max(0, Math.min(100, state.battle.progress))}%`;
+      battleTimerText.textContent = `${state.battle.timeLeft.toFixed(1)} сек`;
+
+      if (state.battle.active) {
+        battleActionBtn.textContent = "🔥 ДАВИТЬ! ТАПАЙ БЫСТРЕЕ! 🔥";
+        battleActionBtn.className = "w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-lime-400 to-amber-400 text-slate-950 font-display font-black text-base uppercase tracking-wider shadow-lg shadow-emerald-500/30 transition transform active:scale-95";
+        battleZone.classList.add("battle-shake");
+      } else {
+        const isDefeated = state.defeatedBosses.includes(BOSSES[state.selectedBossIndex].id);
+        battleActionBtn.textContent = isDefeated ? "⚔️ РЕВАНШ ЗА МЫШЦЫ!" : "⚔️ ВЫЗВАТЬ НА БАТТЛ!";
+        battleActionBtn.className = "w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-slate-950 font-display font-black text-base uppercase tracking-wider shadow-lg shadow-orange-500/25 transition transform active:scale-95";
+        battleZone.classList.remove("battle-shake");
+      }
+    }
+
+    function handleBattleButton() {
+      const boss = BOSSES[state.selectedBossIndex];
+
+      // Если бой ещё не начат — запускаем
+      if (!state.battle.active) {
+        state.battle.active = true;
+        state.battle.progress = 48;
+        state.battle.timeLeft = 12.0;
+        playSound("tuna");
+        updateBattleUI();
+        return;
+      }
+
+      // Если бой идёт — каждый тап толкает шкалу в пользу игрока
+      const playerPow = getPlayerCombatPower();
+      const ratio = playerPow / boss.power;
+      // Чем выше сила игрока относительно босса, тем мощнее каждый клик
+      const pushAmount = Math.max(2.2, Math.min(11.5, 4.8 * Math.pow(ratio, 0.55)));
+      state.battle.progress = Math.min(100, state.battle.progress + pushAmount);
+      playSound("lift");
+
+      if (state.battle.progress >= 100) {
+        finishBattle(true);
+      } else {
+        updateBattleUI();
+      }
+    }
+
+    function finishBattle(playerWon) {
+      state.battle.active = false;
+      const boss = BOSSES[state.selectedBossIndex];
+
+      if (playerWon) {
+        state.battle.progress = 100;
+        const firstWin = !state.defeatedBosses.includes(boss.id);
+        const reward = firstWin ? boss.rewardMuscles : Math.round(boss.rewardMuscles * 0.35);
+
+        state.muscles += reward;
+        state.totalMusclesEarned += reward;
+        if (firstWin) {
+          state.defeatedBosses.push(boss.id);
+          // Автоматически переключаем на следующего босса, если есть
+          if (state.selectedBossIndex < BOSSES.length - 1) {
+            state.selectedBossIndex += 1;
+          }
+          showToast(`🏆 ПОБЕДА! Получен «${boss.trophyName}» и +${formatNum(reward)} 💪!`);
+        } else {
+          showToast(`💪 Реванш выигран! Награда: +${formatNum(reward)} мышц!`);
+        }
+        playSound("victory");
+        checkRankProgression();
+      } else {
+        state.battle.progress = 0;
+        playSound("defeat");
+        showToast(`😵 ${boss.name} оказался сильнее! Подкачайся в зале и попробуй снова!`);
+      }
+
+      saveGame();
+      renderBossArena();
+      updateUI();
+    }
+
+    // --- ОТРИСОВКА МАГАЗИНА И ОБНОВЛЕНИЕ UI ---
+    function renderShop() {
+      elShopGrid.innerHTML = "";
+      UPGRADES.forEach((upg, idx) => {
+        const cost = getUpgradeCost(upg);
+        const canAfford = state.muscles >= cost;
+
+        const btn = document.createElement("button");
+        btn.className = `p-2.5 rounded-2xl border text-left transition flex flex-col justify-between active:scale-95 ${
+          canAfford
+            ? "bg-slate-800/90 hover:bg-slate-800 border-indigo-500/40 cursor-pointer"
+            : "bg-slate-900/60 border-slate-800 opacity-60 cursor-not-allowed"
+        }`;
+        btn.onclick = () => buyUpgrade(idx);
+
+        btn.innerHTML = `
+          <div class="flex items-center justify-between w-full mb-1">
+            <span class="text-base">${upg.icon}</span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-950 text-indigo-300 border border-indigo-500/20">Ур. ${upg.level}</span>
+          </div>
+          <div class="text-xs font-bold text-slate-100 leading-tight truncate w-full">${upg.name}</div>
+          <div class="text-[10px] text-slate-400 mt-0.5 truncate w-full">${upg.desc}</div>
+          <div class="mt-1 text-[11px] font-extrabold ${canAfford ? "text-amber-400" : "text-slate-500"}">
+            💪 ${formatNum(cost)}
+          </div>
+        `;
+        elShopGrid.appendChild(btn);
+      });
+    }
+
+    function updateUI() {
+      elMuscles.textContent = formatNum(state.muscles);
+      elPerClick.textContent = formatNum(getEffectiveClickGain());
+      elPerSec.textContent = formatNum(getEffectiveAutoGain());
+      elTotalReps.textContent = formatNum(state.totalReps);
+      bossProgressPill.textContent = `${state.defeatedBosses.length}/${BOSSES.length}`;
+
+      // Энергия
+      const energyPct = Math.max(0, Math.min(100, (state.energy / state.maxEnergy) * 100));
+      elEnergyText.textContent = `${Math.floor(state.energy)} / ${state.maxEnergy}`;
+      elEnergyBar.style.width = `${energyPct}%`;
+
+      // Пампинг x2 визуал
+      if (state.pumpTimer > 0) {
+        elPumpBadge.classList.remove("hidden");
+        elPumpBadge.textContent = `ПАМПИНГ x2 (${Math.ceil(state.pumpTimer)}с)`;
+        widgetContainer.classList.add("pump-active");
+      } else {
+        elPumpBadge.classList.add("hidden");
+        widgetContainer.classList.remove("pump-active");
+      }
+
+      // Цена тунца
+      if (state.freeTunaAvailable) {
+        elFeedCost.textContent = "Бесплатно!";
+      } else {
+        const tunaCost = Math.max(25, Math.floor(state.totalMusclesEarned * 0.08));
+        elFeedCost.textContent = `💪 ${formatNum(tunaCost)}`;
+      }
+
+      // Ранг и размер бицепса
+      const currentRank = RANKS[state.rankIndex];
+      const nextRank = RANKS[state.rankIndex + 1];
+      elRankTitle.textContent = `Ранг: ${currentRank.name}`;
+
+      const biceps = (12 + Math.pow(state.totalMusclesEarned, 0.36) * 2.1).toFixed(1);
+      elBicepsSize.textContent = `${biceps} см`;
+
+      if (nextRank) {
+        elNextRankName.textContent = nextRank.name;
+        const prevMin = currentRank.minMuscles;
+        const progress = Math.min(100, Math.max(0, ((state.totalMusclesEarned - prevMin) / (nextRank.minMuscles - prevMin)) * 100));
+        elRankProgressBar.style.width = `${progress}%`;
+        elRankProgressText.textContent = `${formatNum(state.totalMusclesEarned)} / ${formatNum(nextRank.minMuscles)}`;
+      } else {
+        elNextRankName.textContent = "Максимум достигнут! 👑";
+        elRankProgressBar.style.width = "100%";
+        elRankProgressText.textContent = "ЛЕГЕНДА ЗАЛА";
+      }
+
+      if (state.activeTab === "arena") {
+        playerBattlePower.textContent = `💪 ${formatNum(getPlayerCombatPower())}`;
+      }
+
+      // Обновляем доступность карточек в магазине
+      const buttons = elShopGrid.querySelectorAll("button");
+      UPGRADES.forEach((upg, idx) => {
+        if (!buttons[idx]) return;
+        const cost = getUpgradeCost(upg);
+        const canAfford = state.muscles >= cost;
+        if (canAfford) {
+          buttons[idx].classList.remove("bg-slate-900/60", "border-slate-800", "opacity-60", "cursor-not-allowed");
+          buttons[idx].classList.add("bg-slate-800/90", "border-indigo-500/40", "cursor-pointer");
+        } else {
+          buttons[idx].classList.add("bg-slate-900/60", "border-slate-800", "opacity-60", "cursor-not-allowed");
+          buttons[idx].classList.remove("bg-slate-800/90", "border-indigo-500/40", "cursor-pointer");
+        }
+      });
+    }
+
+    // --- АДАПТАЦИЯ CANVAS И РИСОВАНИЕ КОТА-КАЧКА ---
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = arenaWrapper.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function drawCatGym(dt) {
+      if (state.activeTab !== "gym") return;
+      const w = arenaWrapper.clientWidth;
+      const h = arenaWrapper.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      const rank = RANKS[state.rankIndex];
+      const cx = w / 2;
+      const floorY = h - 22;
+
+      state.liftPhase += (state.targetLift - state.liftPhase) * Math.min(1, dt * 18);
+      const liftOffset = state.liftPhase * 26;
+
+      // Пол спортзала
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.roundRect(cx - 125, floorY, 250, 10, 5);
+      ctx.fill();
+
+      // Тень под котом
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(cx, floorY + 2, 52 * rank.bodyScale, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Хвост кота
+      const tailWave = Math.sin(performance.now() * 0.006) * 10;
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 7;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx + 22 * rank.bodyScale, floorY - 18);
+      ctx.quadraticCurveTo(cx + 58 * rank.bodyScale, floorY - 35 + tailWave, cx + 48 * rank.bodyScale, floorY - 62 + tailWave);
+      ctx.stroke();
+
+      // Ноги кота
+      ctx.fillStyle = "#fb923c";
+      ctx.beginPath();
+      ctx.roundRect(cx - 24 * rank.bodyScale, floorY - 24, 16 * rank.bodyScale, 24, 8);
+      ctx.roundRect(cx + 8 * rank.bodyScale, floorY - 24, 16 * rank.bodyScale, 24, 8);
+      ctx.fill();
+
+      // Торс кота
+      const torsoW = 46 * rank.bodyScale;
+      const torsoH = 52 + state.rankIndex * 4;
+      const torsoY = floorY - 20 - torsoH;
+
+      ctx.fillStyle = "#fb923c";
+      ctx.beginPath();
+      ctx.roundRect(cx - torsoW / 2, torsoY, torsoW, torsoH, 20);
+      ctx.fill();
+
+      if (rank.gear === "tanktop" || rank.gear === "gigachad") {
+        ctx.fillStyle = rank.gear === "gigachad" ? "#f43f5e" : "#6366f1";
+        ctx.beginPath();
+        ctx.roundRect(cx - torsoW * 0.44, torsoY + 6, torsoW * 0.88, torsoH - 10, 14);
+        ctx.fill();
+        ctx.fillStyle = "#fde047";
+        ctx.font = "bold 14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("⚡", cx, torsoY + torsoH * 0.62);
+      } else {
+        ctx.fillStyle = "#fed7aa";
+        ctx.beginPath();
+        ctx.ellipse(cx, torsoY + torsoH * 0.58, torsoW * 0.3, torsoH * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Чемпионский пояс на талии, если побеждён хотя бы 1 босс
+      if (state.defeatedBosses.length > 0) {
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(cx - torsoW * 0.46, torsoY + torsoH - 10, torsoW * 0.92, 7);
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(cx, torsoY + torsoH - 6.5, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Голова кота
+      const headR = 24 + state.rankIndex * 1.5;
+      const headY = torsoY - headR * 0.68 - state.liftPhase * 3;
+
+      // Ушки
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath();
+      ctx.moveTo(cx - headR * 0.85, headY - headR * 0.3);
+      ctx.lineTo(cx - headR * 0.55, headY - headR * 1.25);
+      ctx.lineTo(cx - headR * 0.15, headY - headR * 0.75);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(cx + headR * 0.85, headY - headR * 0.3);
+      ctx.lineTo(cx + headR * 0.55, headY - headR * 1.25);
+      ctx.lineTo(cx + headR * 0.15, headY - headR * 0.75);
+      ctx.closePath();
+      ctx.fill();
+
+      // Основа головы
+      ctx.fillStyle = "#fb923c";
+      ctx.beginPath();
+      ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Повязка на лоб
+      if (rank.gear !== "none") {
+        ctx.fillStyle = rank.gear === "gigachad" ? "#fbbf24" : "#ef4444";
+        ctx.beginPath();
+        ctx.roundRect(cx - headR * 0.96, headY - headR * 0.45, headR * 1.92, 7, 3);
+        ctx.fill();
+      }
+
+      // Глаза или очки
+      if (rank.gear === "gigachad") {
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.roundRect(cx - headR * 0.78, headY - 5, headR * 0.68, 11, 3);
+        ctx.roundRect(cx + headR * 0.1, headY - 5, headR * 0.68, 11, 3);
+        ctx.fill();
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - headR * 0.78, headY - 5, headR * 0.68, 11);
+        ctx.strokeRect(cx + headR * 0.1, headY - 5, headR * 0.68, 11);
+      } else {
+        ctx.fillStyle = "#0f172a";
+        if (state.liftPhase > 0.45) {
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = "#0f172a";
+          ctx.beginPath();
+          ctx.moveTo(cx - 12, headY - 3);
+          ctx.lineTo(cx - 6, headY);
+          ctx.lineTo(cx - 12, headY + 3);
+          ctx.moveTo(cx + 12, headY - 3);
+          ctx.lineTo(cx + 6, headY);
+          ctx.lineTo(cx + 12, headY + 3);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(cx - 9, headY, 3.2, 0, Math.PI * 2);
+          ctx.arc(cx + 9, headY, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Носик и ротик
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath();
+      ctx.arc(cx, headY + 5, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#7c2d12";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (state.liftPhase > 0.45) {
+        ctx.arc(cx, headY + 11, 4, 0, Math.PI * 2);
+      } else {
+        ctx.arc(cx - 3, headY + 8, 3, 0, Math.PI);
+        ctx.arc(cx + 3, headY + 8, 3, 0, Math.PI);
+      }
+      ctx.stroke();
+
+      // Руки и штанга
+      const shoulderY = torsoY + 14;
+      const barY = shoulderY - 12 - liftOffset;
+      const handSpan = 42 + state.rankIndex * 7;
+
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = rank.armWidth;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      ctx.beginPath();
+      ctx.moveTo(cx - torsoW * 0.42, shoulderY);
+      ctx.quadraticCurveTo(cx - handSpan - 8, shoulderY + 6, cx - handSpan, barY);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cx + torsoW * 0.42, shoulderY);
+      ctx.quadraticCurveTo(cx + handSpan + 8, shoulderY + 6, cx + handSpan, barY);
+      ctx.stroke();
+
+      const barHalfLen = 68 + state.rankIndex * 14;
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(cx - barHalfLen, barY);
+      ctx.lineTo(cx + barHalfLen, barY);
+      ctx.stroke();
+
+      const plateCount = state.rankIndex + 1;
+      for (let p = 0; p < plateCount; p++) {
+        const offset = barHalfLen - 12 - p * 9;
+        const plateH = 26 + state.rankIndex * 5 - p * 3;
+        ctx.fillStyle = state.rankIndex === 3 ? "#fbbf24" : (p % 2 === 0 ? "#6366f1" : "#ec4899");
+        ctx.beginPath();
+        ctx.roundRect(cx - offset - 3, barY - plateH / 2, 6, plateH, 3);
+        ctx.roundRect(cx + offset - 3, barY - plateH / 2, 6, plateH, 3);
+        ctx.fill();
+      }
+
+      // Капли пота
+      for (let i = state.sweatDrops.length - 1; i >= 0; i--) {
+        const s = state.sweatDrops[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 260 * dt;
+        s.life -= dt * 1.5;
+
+        if (s.life <= 0) {
+          state.sweatDrops.splice(i, 1);
+          continue;
+        }
+
+        ctx.fillStyle = `rgba(56, 189, 248, ${s.life})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // --- ГЛАВНЫЙ ИГРОВОЙ ЦИКЛ ---
+    let uiSyncTimer = 0;
+    let autoSaveTimer = 0;
+
+    function gameLoop(now) {
+      const dt = Math.min(0.1, (now - state.lastFrameTime) / 1000);
+      state.lastFrameTime = now;
+
+      // Восстановление энергии
+      if (state.energy < state.maxEnergy) {
+        state.energy = Math.min(state.maxEnergy, state.energy + state.energyRegen * dt);
+      }
+
+      // Таймер пампинга x2
+      if (state.pumpTimer > 0) {
+        state.pumpTimer = Math.max(0, state.pumpTimer - dt);
+      }
+
+      // Пассивный прирост от Кота-тренера
+      const autoGain = getEffectiveAutoGain();
+      if (autoGain > 0) {
+        const gained = autoGain * dt;
+        state.muscles += gained;
+        state.totalMusclesEarned += gained;
+        if (Math.sin(now * 0.008) > 0.92 && state.targetLift === 0) {
+          state.liftPhase = Math.max(state.liftPhase, 0.35);
+        }
+        checkRankProgression();
+      }
+
+      // Логика сопротивления босса во время активного баттла
+      if (state.battle.active) {
+        const boss = BOSSES[state.selectedBossIndex];
+        const playerPow = getPlayerCombatPower();
+        // Босс стабильно тянет шкалу в свою сторону; если игрок слабее, босс тянет быстрее
+        const bossResistance = 15 + Math.min(24, (boss.power / Math.max(10, playerPow)) * 12);
+        state.battle.progress = Math.max(0, state.battle.progress - bossResistance * dt);
+        state.battle.timeLeft = Math.max(0, state.battle.timeLeft - dt);
+
+        if (state.battle.progress <= 0 || state.battle.timeLeft <= 0) {
+          finishBattle(false);
+        } else {
+          updateBattleUI();
+        }
+      }
+
+      drawCatGym(dt);
+
+      uiSyncTimer += dt;
+      if (uiSyncTimer >= 0.1) {
+        uiSyncTimer = 0;
+        updateUI();
+      }
+
+      autoSaveTimer += dt;
+      if (autoSaveTimer >= 5.0) {
+        autoSaveTimer = 0;
+        saveGame();
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // --- СОБЫТИЯ И ЗАПУСК ---
+    tabGymBtn.addEventListener("click", () => switchTab("gym"));
+    tabArenaBtn.addEventListener("click", () => switchTab("arena"));
+
+    arenaWrapper.addEventListener("pointerdown", (e) => {
+      performLift(e.clientX, e.clientY);
+    });
+
+    document.getElementById("liftBtn").addEventListener("click", () => {
+      performLift();
+    });
+
+    document.getElementById("feedBtn").addEventListener("click", feedTuna);
+    battleActionBtn.addEventListener("click", handleBattleButton);
+
+    document.getElementById("soundToggle").addEventListener("click", () => {
+      state.soundEnabled = !state.soundEnabled;
+      document.getElementById("soundIcon").textContent = state.soundEnabled ? "🔊" : "🔇";
+      if (state.soundEnabled) playSound("upgrade");
+      saveGame();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (state.activeTab === "gym") {
+          performLift();
+        } else {
+          handleBattleButton();
+        }
+      }
+    });
+
+    window.addEventListener("resize", resizeCanvas);
+
+    window.onload = function () {
+      loadGame();
+      resizeCanvas();
+      renderShop();
+      renderBossArena();
+      updateUI();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
